@@ -1,0 +1,123 @@
+// Prisma schema for Inventory Management API
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+enum OrderStatus {
+  PENDING
+  APPROVED
+  FULFILLED
+  CANCELLED
+}
+
+enum OrderType {
+  PURCHASE
+  SALE
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role     @default(STAFF)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders    Order[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  products  Product[]
+  createdAt DateTime  @default(now())
+
+  @@map("categories")
+}
+
+model Supplier {
+  id        String    @id @default(uuid())
+  name      String
+  email     String    @unique
+  phone     String?
+  address   String?
+  products  Product[]
+  createdAt DateTime  @default(now())
+
+  @@map("suppliers")
+}
+
+model Product {
+  id            String      @id @default(uuid())
+  sku           String      @unique
+  name          String
+  description   String?
+  imageUrl      String?
+  price         Decimal     @db.Decimal(10, 2)
+  quantity      Int         @default(0)
+  reorderLevel  Int         @default(10)
+  category      Category    @relation(fields: [categoryId], references: [id])
+  categoryId    String
+  supplier      Supplier    @relation(fields: [supplierId], references: [id])
+  supplierId    String
+  orderItems    OrderItem[]
+  stockLogs     StockLog[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([categoryId])
+  @@index([supplierId])
+  @@map("products")
+}
+
+model Order {
+  id          String      @id @default(uuid())
+  type        OrderType
+  status      OrderStatus @default(PENDING)
+  totalAmount Decimal     @db.Decimal(10, 2) @default(0)
+  createdBy   User        @relation(fields: [userId], references: [id])
+  userId      String
+  items       OrderItem[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String
+  product   Product @relation(fields: [productId], references: [id])
+  productId String
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  @@map("order_items")
+}
+
+// Immutable audit trail every time stock changes (purchase, sale, manual correction)
+model StockLog {
+  id        String   @id @default(uuid())
+  product   Product  @relation(fields: [productId], references: [id])
+  productId String
+  change    Int      // positive = stock in, negative = stock out
+  reason    String
+  createdAt DateTime @default(now())
+
+  @@map("stock_logs")
+}
